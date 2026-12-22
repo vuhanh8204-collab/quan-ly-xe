@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản Lý Xe Ô Tô</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f1f5f9; color: #0f172a; }
+    header { background: #0f172a; color: #fff; padding: 16px; position: sticky; top: 0; z-index: 10; }
+    .container { max-width: 640px; margin: 0 auto; padding: 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .tag { display: inline-flex; align-items: center; gap: 6px; background: #e2e8f0; padding: 6px 10px; border-radius: 999px; font-size: 13px; }
+    button { width: 100%; padding: 13px; border: 0; border-radius: 10px; background: #0284c7; color: #fff; font-size: 16px; font-weight: 700; margin-top: 14px; cursor: pointer; }
+    button.secondary { background: #334155; margin-top: 8px; }
+    .msg { padding: 10px; border-radius: 8px; margin-top: 10px; font-size: 14px; }
+    .ok { background: #dcfce7; color: #166534; }
+    .err { background: #fee2e2; color: #991b1b; }
+    .log-item { border-bottom: 1px solid #e2e8f0; padding: 8px 0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="font-size:18px;font-weight:700;">Quản Lý Xe Ô Tô (PWA)</div>
+    <div style="font-size:12px;opacity:.8;">Nhập ODO, bảo dưỡng, chụp hóa đơn gửi về Google Sheets</div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px;">Kết nối Trung tâm</div>
+      <label>Link Apps Script Web App (/exec)</label>
+      <input id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+      <label>Mã Trung tâm</label>
+      <input id="centerCode" value="TTKD_HC" />
+      <label>Mã PIN</label>
+      <input id="pinCode" type="password" placeholder="1234" />
+      <button class="secondary" onclick="loadData()">Tải danh sách xe & lịch sử</button>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px;">Ghi nhận mới</div>
+      <label>Biển số xe</label>
+      <select id="plate">
+        <option value="29C-468.45">29C-468.45</option>
+        <option value="29H-491.46">29H-491.46</option>
+        <option value="29H-490.27">29H-490.27</option>
+        <option value="29H-491.86">29H-491.86</option>
+        <option value="30A-155.20">30A-155.20</option>
+      </select>
+
+      <label>Ngày thực hiện</label>
+      <input id="dateExec" type="date" />
+
+      <label>Tổng Km (ODO hiện tại)</label>
+      <input id="odo" type="number" inputmode="numeric" placeholder="VD: 206500" />
+      <label style="display:flex;align-items:center;gap:8px;font-weight:400;">
+        <input id="forceOdo" type="checkbox" style="width:auto;" /> Cho phép sửa / đổi đồng hồ Km
+      </label>
+
+      <label>Nhóm việc</label>
+      <select id="group">
+        <option>Thay dầu định kỳ</option>
+        <option>Bảo dưỡng định kỳ</option>
+        <option>Đăng kiểm & Phí đường bộ</option>
+        <option>Bảo hiểm xe</option>
+        <option>Sửa chữa / Đại tu</option>
+        <option>Cập nhật Km (ODO)</option>
+      </select>
+
+      <label>Phụ tùng chính (tích nhanh)</label>
+      <div class="tags" id="partTags"></div>
+
+      <label>Chi tiết phát sinh / Gara</label>
+      <textarea id="detail" rows="2" placeholder="VD: Đại tu gầm, thay thước lái..."></textarea>
+
+      <label>Tổng tiền có VAT (VNĐ)</label>
+      <input id="amount" type="number" inputmode="numeric" placeholder="VD: 1500000" />
+
+      <label>Gara / Đơn vị sửa chữa</label>
+      <input id="garage" placeholder="VD: Đoàn Gia Auto" />
+
+      <label>Đăng kiểm / Bảo hiểm: Từ ngày → Đến ngày</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <input id="fromDate" type="date" />
+        <input id="toDate" type="date" />
+      </div>
+
+      <label>Ảnh hóa đơn / Phiếu gara (tự nén)</label>
+      <input id="photo" type="file" accept="image/*" capture="environment" />
+
+      <label>Người nhập</label>
+      <input id="driver" placeholder="Tên tài xế" />
+
+      <button onclick="submitLog()">Gửi dữ liệu</button>
+      <div id="statusMsg"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px;">Lịch sử gần đây</div>
+      <div id="logsList">Chưa tải dữ liệu.</div>
+    </div>
+  </div>
+
+  <script>
+    const PARTS = ['Dầu máy','Lọc dầu','Lọc gió động cơ','Lọc gió điều hòa','Dầu số/cầu','Nước làm mát','Phanh','Lốp','Ắc quy','Gạt mưa','Dây curoa','Điều hòa'];
+    const tagBox = document.getElementById('partTags');
+    PARTS.forEach(p => {
+      const lbl = document.createElement('label');
+      lbl.className = 'tag';
+      lbl.style.margin = '0';
+      lbl.innerHTML = `<input type="checkbox" value="${p}" style="width:auto;margin:0;" /> ${p}`;
+      tagBox.appendChild(lbl);
+    });
+
+    document.getElementById('dateExec').valueAsDate = new Date();
+    ['apiUrl','centerCode','pinCode','driver'].forEach(id => {
+      const v = localStorage.getItem('qlx_' + id);
+      if (v) document.getElementById(id).value = v;
+    });
+
+    function saveConfig() {
+      ['apiUrl','centerCode','pinCode','driver'].forEach(id => {
+        localStorage.setItem('qlx_' + id, document.getElementById(id).value.trim());
+      });
+    }
+
+    async function loadData() {
+      saveConfig();
+      const url = document.getElementById('apiUrl').value.trim();
+      const pin = encodeURIComponent(document.getElementById('pinCode').value.trim());
+      if (!url) return showMsg('Nhập link Apps Script trước.', false);
+      try {
+        const res = await fetch(`${url}?action=init&pin=${pin}`);
+        const data = await res.json();
+        if (!data.ok) return showMsg(data.error || 'Lỗi tải dữ liệu', false);
+        const sel = document.getElementById('plate');
+        if (data.vehicles && data.vehicles.length) {
+          sel.innerHTML = data.vehicles.map(v => `<option value="${v.Bien_So}">${v.Bien_So} (ODO: ${v.ODO_Hien_Tai || 0})</option>`).join('');
+        }
+        const logsEl = document.getElementById('logsList');
+        logsEl.innerHTML = (data.recentLogs || []).slice(0, 10).map(r =>
+          `<div class="log-item"><b>${r.Bien_So}</b> • ${r.Ngay_Thuc_Hien || ''} • ${r.Nhom_Viec || ''} • Km: ${r.Tong_Km_ODO || '-'}</div>`
+        ).join('') || 'Chưa có nhật ký.';
+        showMsg('Đã đồng bộ danh sách xe.', true);
+      } catch (e) {
+        showMsg('Không kết nối được Apps Script: ' + e.message, false);
+      }
+    }
+
+    async function compressImage(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 1280;
+            const scale = Math.min(1, maxW / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            resolve({ base64: dataUrl.split(',')[1], mime: 'image/jpeg', name: file.name.replace(/\.\w+$/, '.jpg') });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function submitLog() {
+      saveConfig();
+      const url = document.getElementById('apiUrl').value.trim();
+      if (!url) return showMsg('Thiếu link Apps Script.', false);
+
+      const selectedParts = [...document.querySelectorAll('#partTags input:checked')].map(i => i.value);
+      const photoFile = document.getElementById('photo').files[0];
+      let photoData = null;
+      if (photoFile) photoData = await compressImage(photoFile);
+
+      const payload = {
+        pin: document.getElementById('pinCode').value.trim(),
+        trung_tam: document.getElementById('centerCode').value.trim(),
+        bien_so: document.getElementById('plate').value,
+        ngay_thuc_hien: document.getElementById('dateExec').value,
+        tong_km: document.getElementById('odo').value,
+        force_odo: document.getElementById('forceOdo').checked,
+        nhom_viec: document.getElementById('group').value,
+        phu_tung_chinh: selectedParts,
+        chi_tiet_phat_sinh: document.getElementById('detail').value.trim(),
+        tong_tien_vat: document.getElementById('amount').value,
+        gara: document.getElementById('garage').value.trim(),
+        tu_ngay: document.getElementById('fromDate').value,
+        den_ngay: document.getElementById('toDate').value,
+        nguoi_nhap: document.getElementById('driver').value.trim(),
+        image_base64: photoData ? photoData.base64 : '',
+        image_mime: photoData ? photoData.mime : '',
+        image_name: photoData ? photoData.name : ''
+      };
+
+      try {
+        showMsg('Đang gửi dữ liệu...', true);
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!data.ok) return showMsg(data.error || 'Gửi thất bại', false);
+        showMsg('Đã lưu phiếu: ' + data.ma_phieu, true);
+        document.getElementById('detail').value = '';
+        document.getElementById('amount').value = '';
+        document.getElementById('photo').value = '';
+        loadData();
+      } catch (e) {
+        showMsg('Lỗi gửi dữ liệu: ' + e.message, false);
+      }
+    }
+
+    function showMsg(text, ok) {
+      const el = document.getElementById('statusMsg');
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+      el.textContent = text;
+    }
+  </script>
+</body>
+</html>
